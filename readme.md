@@ -3,6 +3,8 @@
 
 **Objective:** Move a COBOL batch program from the Module 1 EC2 model to a containerized ECS task. This introductory lab deliberately does **not** require FastAPI, RDS, an Application Load Balancer, or AI agents.
 
+Modernized a legacy COBOL financial application using Docker, AWS ECS Fargate, ECR and Terraform. Implemented automated infrastructure provisioning, IAM permissions, CloudWatch logging and resource lifecycle management while resolving VPC networking and TLS certificate trust issues.
+
 ### Architecture
 
 ```text
