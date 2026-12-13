@@ -1,0 +1,26 @@
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+
+# Debugging and backups
+*.log
+*.bak
+
+# Credentials
+.aws/
+.env
+.env.*
+*.pem
+*.key
+
+# Local evidence - review before publishing
+terraform-evidence/
+ecs-task-result.json
+cloudwatch-results.txt
