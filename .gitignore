@@ -24,3 +24,19 @@ crash.log
 terraform-evidence/
 ecs-task-result.json
 cloudwatch-results.txt
+
+# Sensitive AWS and local development files
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+.env
+.env.*
+*.pem
+*.key
+**/.aws/
+**/__pycache__/
+**/.pytest_cache/
+**/.venv/
+**/evidence/
