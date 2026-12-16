@@ -1,133 +1,623 @@
-# SEIR Foundations — Module 3 / Lab 01
-## Install and run COBOL on Amazon ECS Fargate
+# Legacy COBOL Modernization on AWS ECS Fargate
 
-**Objective:** Move a COBOL batch program from the Module 1 EC2 model to a containerized ECS task. This introductory lab deliberately does **not** require FastAPI, RDS, an Application Load Balancer, or AI agents.
+## Project Overview
 
-Modernized a legacy COBOL financial application using Docker, AWS ECS Fargate, ECR and Terraform. Implemented automated infrastructure provisioning, IAM permissions, CloudWatch logging and resource lifecycle management while resolving VPC networking and TLS certificate trust issues.
+A hands-on cloud engineering and application modernization project demonstrating how legacy COBOL financial applications can be transformed into containerized, API-driven, resilient cloud services using modern DevOps practices and Amazon Web Services.
+
+Developed as part of **SEIR Foundations — Module 3**, this project progresses from executing a standalone COBOL batch application to deploying a distributed financial API with automated infrastructure provisioning, load balancing, observability, health monitoring and self-healing capabilities.
+
+The project demonstrates practical experience bridging legacy enterprise systems with modern cloud-native architectures without requiring a complete rewrite of the underlying business logic.
+
+## Technology Stack
+
+| Category | Technologies |
+|---|---|
+| Cloud Platform | Amazon Web Services (AWS) |
+| Infrastructure as Code | Terraform, AWS CloudFormation |
+| Containerization | Docker, Multi-stage Builds |
+| Container Orchestration | Amazon ECS, AWS Fargate |
+| Container Registry | Amazon ECR |
+| Backend Development | Python, FastAPI, Uvicorn |
+| Legacy Application | COBOL, GnuCOBOL |
+| Networking | Amazon VPC, Public and Private Subnets, NAT Gateway, Security Groups |
+| Load Balancing | Application Load Balancer (ALB) |
+| Monitoring and Observability | Amazon CloudWatch, Structured JSON Logging |
+| Security | AWS IAM, Least-Privilege Principles, Non-root Containers |
+| Automation | Bash, AWS CLI, Python |
+| Version Control | Git, GitHub |
+| Testing | Pytest, API Smoke Testing, Controlled Failure Injection |
+
+## Project Objectives
+
+- Modernize legacy COBOL applications without rewriting existing financial business logic.
+- Package and execute COBOL applications using Docker containers.
+- Provision AWS infrastructure using Terraform and CloudFormation.
+- Expose legacy financial functionality through modern REST APIs.
+- Deploy distributed applications using Amazon ECS Fargate.
+- Implement load balancing and application readiness checks.
+- Demonstrate automated infrastructure recovery through controlled failure injection.
+- Collect operational evidence using CloudWatch logs, ECS service events and task metadata.
+- Manage cloud resource lifecycles and prevent unnecessary infrastructure costs.
+
+---
+
+## Lab 01 — Containerizing a Legacy COBOL Batch Application
+
+### Objective
+
+Migrate a standalone COBOL financial batch application from a traditional EC2-based execution model to a serverless container execution model using AWS ECS Fargate.
 
 ### Architecture
 
 ```text
-Student laptop / AWS CloudShell with Docker-capable build host
-  └─ Docker build (GnuCOBOL compiled in image)
-     └─ Amazon ECR: seir-cobol-finance:lab1
-        └─ Amazon ECS cluster: seir-module3
-           └─ On-demand Fargate task (private process, no listening port)
-              └─ stdout → CloudWatch Logs (/ecs/seir-cobol-batch)
+Developer Workstation
+        |
+        v
+Docker Multi-stage Build
+        |
+        v
+GnuCOBOL Compilation
+        |
+        v
+Amazon ECR
+        |
+        v
+Amazon ECS Cluster
+        |
+        v
+On-demand Fargate Task
+        |
+        v
+Amazon CloudWatch Logs
 ```
 
-**EC2 comparison:** On EC2, COBOL executes in an instance OS you administer. On ECS Fargate, AWS provisions the task runtime and runs your **container image**. An ECS *task definition* describes how to launch it; a *task* is an individual execution. This batch job exits when done, so it should **not** be an always-running ECS service (which would continually restart it). Later, a FastAPI/COBOL HTTP adapter can run as a long-lived ECS service.
+### Implementation
 
-### Prerequisites
+Implemented two infrastructure provisioning approaches:
 
-- AWS account with permission to manage ECR, ECS, IAM roles, EC2 security groups, and CloudWatch Logs. Prefer a dedicated classroom sandbox and instructor-provided scoped permissions.
-- AWS CLI v2 authenticated (`aws sts get-caller-identity`), Docker with Linux container support, Bash, and outbound network access.
-- For Apple Silicon Macs, Docker must support `linux/amd64` cross-platform builds. The sample explicitly builds x86-64 to match the ECS task definition.
-- **A default VPC in the target Region**, with a usable internet-routed subnet. The script uses the default VPC for a fast introductory lab, not as a production recommendation.
-- AWS charges may apply for Fargate runtime, public IPv4 address, ECR storage, and CloudWatch Logs. Set a budget alert. Do not use real financial/customer data.
+**Option A — Bash Automation**
 
-### Files
+- Automated AWS resource provisioning using Bash and AWS CLI.
+- Created an Amazon ECR repository.
+- Built and published the COBOL container image.
+- Configured ECS task execution permissions.
+- Registered an ECS task definition.
+- Executed the financial batch application.
+- Retrieved execution results from CloudWatch.
 
-- `hello.cbl` — deterministic sample financial calculation; synthetic figures only.
-- `Dockerfile` — multi-stage compilation with GnuCOBOL; unprivileged runtime user.
-- `deploy.sh` — creates lab resources, builds/pushes the image, registers a task definition, runs it, and collects results.
+**Option B — Terraform**
 
-Replace `hello.cbl` with the **tested Module 1 source** once the sample works. If Module 1 depended on local files, CICS, a particular COBOL dialect, copybooks, or a database, identify and adapt those dependencies first; a container does not automatically provide them.
+- Provisioned AWS infrastructure declaratively.
+- Managed infrastructure dependencies.
+- Configured IAM roles and security groups.
+- Provisioned ECS, ECR and CloudWatch resources.
+- Executed Terraform plan, apply and destroy operations.
+- Verified successful resource teardown.
 
-### 1. Extract the bundle and check the tools
+### Financial Validation
 
-```bash
-unzip seir_cobol_ecs_lab.zip
-cd seir_cobol_ecs_lab
-aws --version
-docker --version
-aws sts get-caller-identity
-aws ec2 describe-vpcs --filters Name=isDefault,Values=true --query 'Vpcs[0].VpcId' --output text
-```
-
-The final command must return a VPC ID, not `None`. Windows users should use WSL2 with Docker Desktop integration, or a prepared Linux build host. AWS CloudShell does not universally provide a suitable running Docker daemon; do not assume it does.
-
-### 2. Test locally before deploying
-
-```bash
-docker build --platform linux/amd64 -t seir-cobol-finance:lab1 .
-docker run --rm --platform linux/amd64 seir-cobol-finance:lab1
-```
-
-Expected lines include:
+The COBOL application performed a deterministic financial calculation using synthetic data.
 
 ```text
 SEIR COBOL FINANCIAL BATCH v1
+
 Opening: USD 0012500.00
 Debit:   USD 0000250.00
 Closing: USD 0012250.00
+
 FINANCIAL INVARIANT PASSED
 ```
 
-The process exit code must be `0`. If it exits nonzero, **do not deploy**. This is an illustrative fixed-value calculation, not yet a transaction processing system.
+**Execution result:** Exit code 0.
 
-### 3. Deploy to ECS
+### Engineering Challenges Resolved
 
-Two provisioning options create the same AWS resources with the same names. **Pick one per account — they collide if you run both.**
+| Challenge | Resolution |
+|---|---|
+| Missing default VPC subnet | Configured a usable default subnet |
+| Invalid internet gateway routing | Corrected VPC routing |
+| TLS certificate trust failure | Configured AWS CLI certificate trust |
+| CloudWatch log initialization failure | Investigated and resolved logging initialization |
+| Windows and Linux path differences | Adjusted Git Bash environment configuration |
 
-- **Option A — script (this section):** `deploy.sh` provisions, builds, pushes, runs the task, and collects results in one pass.
-- **Option B — Terraform:** the [`terraform/`](terraform/README.md) directory provisions the same infrastructure declaratively, with `terraform destroy` as a complete cleanup. The image build/push and `run-task` steps stay on the CLI; Terraform prints the exact commands as outputs.
+### Key Engineering Concepts
 
-The script creates/uses an ECR repository, an ECS cluster, an ECS task execution IAM role, a CloudWatch log group, and a security group with **no inbound permissions**. It selects a subnet in the default VPC and assigns a public IPv4 address **only for outbound image pull and logging in this beginner batch lab**; the container does not expose an inbound port. This is not the design for the later banking services.
+- Infrastructure as Code
+- Container image lifecycle management
+- IAM execution roles
+- Serverless container execution
+- Cloud networking
+- Financial application validation
+- Infrastructure troubleshooting
+- Automated resource cleanup
 
-```bash
-export AWS_REGION=us-east-1   # Change to your classroom Region
-chmod +x deploy.sh
-./deploy.sh
+---
+
+## Lab 02 — Modernizing COBOL into a Cloud-Native Financial API
+
+Lab 02 extends the standalone COBOL application into a persistent financial microservice architecture.
+
+Rather than replacing the existing COBOL business logic, a Python FastAPI adapter provides a modern HTTP interface to the compiled COBOL application.
+
+This approach demonstrates an incremental modernization strategy applicable to legacy banking, insurance, government and enterprise financial systems.
+
+### Gate 01 — Local COBOL and FastAPI Integration
+
+#### Architecture
+
+```text
+Client / Swagger / cURL
+          |
+          v
+    FastAPI REST API
+          |
+          v
+   Python Integration
+          |
+          v
+ Compiled COBOL Binary
+          |
+          v
+ Financial Business Logic
+          |
+          v
+ Structured JSON Response
 ```
 
-The script will print the ECS task ARN, its exit code, the stopped reason, and recent CloudWatch logs. A successful run has an ECS container exit code of `0` and prints `FINANCIAL INVARIANT PASSED`.
+#### Implemented API Endpoints
 
-**Important:** The script assumes a standard default VPC with working outbound routing. If the selected subnet lacks internet access, the task may fail to pull its image or send logs. In a production-style private subnet, use NAT and/or correctly configured VPC endpoints for ECR, S3, and CloudWatch Logs. If IAM role creation is restricted, the instructor should pre-create the role and attach `AmazonECSTaskExecutionRolePolicy`.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | /health | Verify application process availability |
+| GET | /ready | Verify COBOL backend readiness |
+| GET | /v1/info | Return application instance information |
+| POST | /v1/interest | Calculate simple interest |
+| POST | /v1/loan-payment | Calculate monthly loan payments |
+| POST | /v1/transfer/validate | Validate a proposed financial transfer |
 
-### 4. Verify in the AWS Console
+#### Verified Financial Results
 
-1. **ECR → Private repositories → `seir-cobol-finance`**: confirm the `lab1` image.
-2. **ECS → Clusters → `seir-module3` → Tasks**: include stopped tasks, inspect the task, exit code, and task definition.
-3. **CloudWatch → Log groups → `/ecs/seir-cobol-batch`**: open the latest stream and inspect the calculation and invariant.
-4. **EC2 → Security Groups → `seir-cobol-no-ingress`**: verify there are no inbound rules.
+| Operation | Input | Result |
+|---|---|---|
+| Simple interest | $1,000 at 5% for 2 years | $100 interest |
+| Total balance | Principal plus interest | $1,100 |
+| Loan payment | $1,200 over 12 months at 0% | $100 per month |
+| Transfer validation | $250 against $500 available | APPROVED |
 
-### 5. Failure exercises
+Transfer validation does not post or execute an actual financial transaction.
 
-- **Compile failure:** Introduce a COBOL syntax error; the Docker build must fail before any deployment.
-- **Financial invariant failure:** Change the expected closing balance. The task must exit nonzero and reveal the failure in CloudWatch.
-- **Bad image tag:** Register a task referencing a nonexistent ECR tag. Observe the pull failure and distinguish it from a COBOL runtime defect.
-- **IAM or networking failure:** In an isolated instructor sandbox, remove the image-pull permission or outbound access, run the task, inspect its stopped reason, and restore the original configuration.
+#### Containerization
 
-Use branches or isolated student environments for destructive tests. Never deliberately break shared infrastructure.
+- Multi-stage Docker builds
+- GnuCOBOL compilation during the build stage
+- Lightweight Python runtime
+- Non-root application execution
+- REST API documentation through Swagger UI
+- Local endpoint smoke testing
+- Direct COBOL executable validation
+- Dependency readiness testing
 
-### 6. Next labs
+---
 
-1. Convert the batch logic into a callable COBOL financial service with a small HTTP adapter.
-2. Run the adapter as a persistent **ECS service**, without public ingress.
-3. Add a separate FastAPI ECS service and private service discovery.
-4. Add PostgreSQL/RDS and implement atomic ledger transactions, idempotency and reconciliation.
-5. Migrate the build and deployment steps into GitHub Actions with pull-request quality gates and Terraform-managed infrastructure (the [`terraform/`](terraform/README.md) option in this lab is the first step).
-6. Add read-only AI investigation agents on ECS and compare with Bedrock AgentCore.
+## Gate 02 — Distributed Financial API on AWS ECS Fargate
 
-### 7. Cleanup
+### Objective
 
-If you provisioned with Terraform (Option B), run `terraform destroy` from the `terraform/` directory instead of the commands below.
+Deploy the containerized financial API as a persistent, load-balanced AWS ECS service with multiple application instances.
 
-Only remove these resources when they belong exclusively to **your** lab. The commands below deliberately do **not** delete the IAM role or shared default VPC. Do not run them against shared class infrastructure.
+### Cloud Architecture
 
-```bash
-export AWS_REGION=us-east-1
-aws ecs delete-cluster --cluster seir-module3 --region "$AWS_REGION"
-aws ecr delete-repository --repository-name seir-cobol-finance --force --region "$AWS_REGION"
-aws logs delete-log-group --log-group-name /ecs/seir-cobol-batch --region "$AWS_REGION"
+```mermaid
+flowchart TD
+    U[API Client] --> ALB[Application Load Balancer]
+
+    subgraph VPC[Amazon VPC]
+        ALB --> TG[ALB Target Group]
+
+        subgraph A[Private Subnet A]
+            T1[ECS Fargate Task 1]
+            T1 --> F1[FastAPI]
+            F1 --> C1[COBOL Engine]
+        end
+
+        subgraph B[Private Subnet B]
+            T2[ECS Fargate Task 2]
+            T2 --> F2[FastAPI]
+            F2 --> C2[COBOL Engine]
+        end
+
+        TG --> T1
+        TG --> T2
+
+        ECS[ECS Service - Desired Count 2]
+        ECS -.-> T1
+        ECS -.-> T2
+
+        NAT[NAT Gateway]
+        T1 -. Outbound access .-> NAT
+        T2 -. Outbound access .-> NAT
+    end
+
+    ECR[Amazon ECR] -. Container images .-> T1
+    ECR -. Container images .-> T2
+
+    T1 --> CW[Amazon CloudWatch]
+    T2 --> CW
 ```
 
-If the ECS cluster contains other tasks or services, **do not delete it**. For full teardown, inspect and remove the created security group and execution role only after verifying that neither is used elsewhere. Avoid broadly deleting IAM resources through automated classroom cleanup.
+### Infrastructure Components
 
-### Authoritative references
+- Amazon VPC
+- Public and private subnets
+- Application Load Balancer
+- ALB target group
+- NAT Gateway
+- Elastic IP address
+- Amazon ECS cluster
+- ECS task definition
+- ECS service
+- Two Fargate application tasks
+- Amazon ECR repository
+- IAM execution roles
+- Security groups
+- CloudWatch log group
 
-- [Amazon ECS — Creating a container image](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/create-container-image.html)
-- [Amazon ECR — Image lifecycle](https://docs.aws.amazon.com/AmazonECR/latest/userguide/getting-started-cli.html)
-- [Amazon ECS — Task execution IAM role](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_execution_IAM_role.html)
-- [GnuCOBOL compiler reference](https://manpages.debian.org/unstable/gnucobol/cobc.1.en.html)
+Infrastructure was provisioned using AWS CloudFormation.
+
+### Deployment Verification
+
+The deployed application successfully achieved:
+
+```text
+PASS: desired=2, running=2, 2 healthy IP targets
+```
+
+| Metric | Verified Result |
+|---|---|
+| Desired ECS tasks | 2 |
+| Running ECS tasks | 2 |
+| Healthy ALB targets | 2 |
+| Application readiness | Passed |
+| Financial API smoke tests | Passed |
+| Task network placement | Two separate subnets |
+| Load distribution | Verified across both tasks |
+
+### Load Balancing Verification
+
+Ten consecutive requests were submitted to the application information endpoint through the Application Load Balancer.
+
+Both application instances responded.
+
+| Application Instance | Requests Served |
+|---|---:|
+| Task 1 | 5 |
+| Task 2 | 5 |
+| Total | 10 |
+
+This confirmed that the load balancer distributed requests across both healthy application instances during the test.
+
+---
+
+## Gate 03 — Controlled Failure Injection and Automated Recovery
+
+### Objective
+
+Demonstrate the self-healing capabilities of Amazon ECS by intentionally stopping one running Fargate task and observing the ECS service controller restore the desired application capacity.
+
+The experiment was performed against a disposable lab environment.
+
+### Recovery Architecture
+
+```mermaid
+flowchart TD
+    A[Healthy ECS Service: 2 Tasks] --> B[Controlled Stop of One Task]
+    B --> C[ECS Detects Running Count Below Desired Count]
+    C --> D[ECS Launches Replacement Task]
+    D --> E[ALB Evaluates Application Readiness]
+    E --> F[Replacement Target Becomes Healthy]
+    F --> G[Service Returns to Desired Capacity]
+    G --> H[API Smoke Tests Pass]
+    H --> I[Task Identity Comparison Confirms Replacement]
+```
+
+### Observed Recovery Timeline
+
+All timestamps are UTC, December 15, 2026.
+
+| Time | Desired | Running | Pending | Healthy Targets |
+|---|---:|---:|---:|---:|
+| 01:28:04 | 2 | 1 | 0 | 2 |
+| 01:28:16 | 2 | 1 | 0 | 2 |
+| 01:28:28 | 2 | 1 | 0 | 2 |
+| 01:28:40 | 2 | 1 | 0 | 1 |
+| 01:28:52 | 2 | 1 | 1 | 1 |
+| 01:29:04 | 2 | 1 | 1 | 1 |
+| 01:29:16 | 2 | 2 | 0 | 2 |
+
+### Recovery Results
+
+| Metric | Observed Result |
+|---|---|
+| Tasks intentionally stopped | 1 |
+| Minimum running capacity | 1 task |
+| Replacement tasks launched | 1 |
+| Restored running capacity | 2 tasks |
+| Restored healthy targets | 2 |
+| Time from stop evidence timestamp to observed capacity recovery | Approximately 79 seconds |
+| Post-recovery API smoke tests | Passed |
+| Task replacement verification | Passed using offline evidence comparison |
+
+The 79-second measurement represents observed capacity recovery, not necessarily the complete ECS stabilization period or application downtime.
+
+### Task Identity Verification
+
+The original and replacement task identifiers were compared using captured JSON evidence.
+
+```text
+RETAINED: ...24be7e37d929
+STOPPED:  ...958f0afca7b4
+NEW:      ...3f08e9dc4936
+
+PASS: exactly one task was replaced and one survived.
+```
+
+This confirmed that ECS replaced the intentionally stopped task while retaining the other original task.
+
+### Final Recovery Status
+
+```text
+RECOVERY CONFIRMED
+```
+
+All six API smoke tests passed following recovery.
+
+---
+
+## Application Health vs. Application Readiness
+
+A separate local experiment demonstrated why application availability and dependency readiness must be evaluated independently.
+
+The FastAPI application was launched with an intentionally invalid COBOL executable path.
+
+| Endpoint | HTTP Status | Interpretation |
+|---|---|---|
+| /health | 200 OK | Web application process is running |
+| /ready | 503 Service Unavailable | COBOL dependency is unavailable |
+
+```text
+/health -> HTTP 200
+/ready  -> HTTP 503
+
+PASS: an ALB health check on /ready would mark
+this target unhealthy; /health alone would not.
+```
+
+### Engineering Significance
+
+An application can be running while still being unable to perform its intended business functions.
+
+A health check that only verifies the availability of the HTTP process may incorrectly classify an application as operational even when its critical backend dependency has failed.
+
+By configuring the Application Load Balancer to evaluate `/ready`, the infrastructure can distinguish between a running process and an application capable of processing financial requests.
+
+This distinction is fundamental to designing reliable distributed systems.
+
+---
+
+## Observability and Incident Investigation
+
+Operational evidence was collected using:
+
+- CloudWatch application logs
+- Structured JSON request logs
+- ECS service events
+- ECS task metadata
+- ALB target health information
+- Task identity comparisons
+- Timestamped recovery timelines
+- API smoke test results
+
+### Structured Logging
+
+Application logs included:
+
+- Request identifiers
+- HTTP request methods
+- Endpoint paths
+- HTTP response status
+- Request execution duration
+- Application instance information through log-stream identification
+
+These signals support troubleshooting, incident investigation and application performance analysis.
+
+### Incident Investigation Workflow
+
+```text
+Establish Healthy Baseline
+          |
+          v
+Inject Controlled Failure
+          |
+          v
+Observe Infrastructure State
+          |
+          v
+Collect Operational Evidence
+          |
+          v
+Validate Application Recovery
+          |
+          v
+Compare Task Identities
+          |
+          v
+Document Incident Findings
+```
+
+---
+
+## Cross-Platform Engineering and Troubleshooting
+
+Development and testing were performed using Windows, Visual Studio Code, Git Bash and Docker Desktop.
+
+Several Linux-oriented automation scripts required compatibility adjustments for the Windows development environment.
+
+### Issues Resolved
+
+| Issue | Resolution |
+|---|---|
+| AWS TLS certificate verification | Configured trusted certificate bundle |
+| Python unable to resolve Git Bash `/tmp` paths | Used accessible local evidence paths |
+| Docker build context path conversion | Adjusted MSYS environment variables |
+| Original comparison script path failure | Recovered captured task metadata and performed an equivalent offline Python comparison |
+| Local port binding restrictions | Used an alternative available host port |
+
+These challenges demonstrate practical debugging across operating systems, container runtimes, scripting environments and cloud infrastructure.
+
+---
+
+## Security Considerations
+
+The project incorporated the following security-oriented practices:
+
+- Non-root container execution
+- Private application subnet placement in Lab 02
+- Controlled public access through an Application Load Balancer
+- IAM-based ECS task execution permissions
+- Security group restrictions
+- Synthetic financial test data
+- Controlled failure injection within an isolated lab
+- Separation of application process health and dependency readiness
+- Infrastructure teardown following testing
+
+This project is an educational implementation and is not intended to process production financial transactions or sensitive customer information.
+
+---
+
+## Infrastructure Lifecycle and Cost Management
+
+AWS infrastructure was removed following the completion of the experiments.
+
+### Cleanup Verification
+
+| Resource | Lab Cleanup Status |
+|---|---|
+| CloudFormation stack | Deleted |
+| ECS cluster | Deleted |
+| ECS service and tasks | Removed with lab stack |
+| Application Load Balancer | No remaining lab ALB observed |
+| NAT Gateway | No remaining lab NAT Gateway observed |
+| Lab Elastic IP | Removed with lab infrastructure |
+| Dedicated ECR repository | Deleted |
+| Local running Docker containers | None observed |
+
+Unrelated AWS resources were intentionally preserved.
+
+Infrastructure cleanup was verified using AWS CLI commands, including:
+
+```bash
+aws cloudformation describe-stacks \
+  --stack-name seir-lab02-cobol \
+  --region us-east-1
+
+aws ecs list-clusters \
+  --region us-east-1
+```
+
+The CloudFormation stack no longer existed, and the ECS cluster list was empty.
+
+---
+
+## Engineering Skills Demonstrated
+
+### Cloud Engineering
+
+- AWS infrastructure provisioning
+- Amazon ECS and Fargate
+- VPC networking
+- Load balancing
+- Container registry management
+- Infrastructure lifecycle management
+
+### DevOps Engineering
+
+- Terraform
+- AWS CloudFormation
+- Docker multi-stage builds
+- Bash automation
+- AWS CLI
+- Infrastructure troubleshooting
+- Automated application validation
+
+### Backend Engineering
+
+- Python
+- FastAPI
+- REST API development
+- Legacy application integration
+- Structured JSON responses
+- Financial business logic validation
+
+### Site Reliability Engineering
+
+- Desired-state reconciliation
+- Application readiness monitoring
+- Controlled failure injection
+- Automated service recovery
+- Operational evidence collection
+- Incident investigation
+- Post-recovery application verification
+
+### Legacy Application Modernization
+
+- COBOL containerization
+- Legacy business logic preservation
+- API-based application modernization
+- Incremental migration strategies
+- Integration between modern and legacy technology stacks
+
+---
+
+## Future Enhancements
+
+Potential extensions to this project include:
+
+- GitHub Actions CI/CD pipelines
+- Automated container vulnerability scanning
+- Terraform-managed distributed application infrastructure
+- Amazon RDS PostgreSQL integration
+- Atomic financial ledger transactions
+- Idempotent transaction processing
+- Private service discovery
+- Secrets management with AWS Secrets Manager
+- HTTPS and certificate management
+- Distributed tracing
+- OpenTelemetry integration
+- Automated incident response workflows
+- AI-assisted operational investigation
+- Amazon Bedrock AgentCore integration
+
+These enhancements represent future development opportunities rather than currently implemented features.
+
+---
+
+## References
+
+- [Amazon ECS Documentation](https://docs.aws.amazon.com/ecs/)
+- [AWS Fargate Documentation](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html)
+- [Amazon ECR Documentation](https://docs.aws.amazon.com/ecr/)
+- [AWS CloudFormation Documentation](https://docs.aws.amazon.com/cloudformation/)
+- [Amazon CloudWatch Documentation](https://docs.aws.amazon.com/cloudwatch/)
+- [Terraform Documentation](https://developer.hashicorp.com/terraform/docs)
+- [FastAPI Documentation](https://fastapi.tiangolo.com/)
+- [Docker Documentation](https://docs.docker.com/)
+
+## Author
+
+**Marvin Evins**
+
+Cloud Engineering | DevOps | Artificial Intelligence | Software Engineering
+
+Completed as part of SEIR Foundations — Module 3.
+
+*Bridging legacy enterprise technology with modern cloud-native infrastructure.*
